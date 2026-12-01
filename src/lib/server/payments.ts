@@ -1,8 +1,17 @@
 import { env } from '$env/dynamic/private';
 import type { D1Database } from '@cloudflare/workers-types';
 import { drizzle } from 'drizzle-orm/d1';
-import { and, eq, ne } from 'drizzle-orm';
-import { citas, franjas, pagos, talleres, usuariosTalleres } from '$lib/server/db/schema';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import {
+	citas,
+	franjas,
+	pagos,
+	talleres,
+	tiposCita,
+	usuarios,
+	usuariosTalleres
+} from '$lib/server/db/schema';
+import { escaparHtml, notificarTelegram } from '$lib/server/telegram';
 
 export type { MetodoPago } from '$lib/agenda/payment';
 
@@ -287,7 +296,11 @@ type ResultadoPago = {
 };
 
 /** Registra el pago y actualiza cita + franjas según el estado. */
-export async function registrarResultadoPago(d1: D1Database, r: ResultadoPago) {
+export async function registrarResultadoPago(
+	d1: D1Database,
+	r: ResultadoPago,
+	platformEnv?: PlatformEnv
+) {
 	const db = drizzle(d1);
 
 	await db
@@ -301,19 +314,69 @@ export async function registrarResultadoPago(d1: D1Database, r: ResultadoPago) {
 		.onConflictDoUpdate({ target: pagos.mercadoPagoId, set: { status: r.status } });
 
 	if (r.status === 'approved') {
-		await db.batch([
+		// Solo cambia si aún no estaba aprobada: así el webhook de MP (que reintenta) y la
+		// página de retorno no disparan el aviso dos veces.
+		const [recienAprobada] = await db.batch([
 			db
 				.update(citas)
 				.set({ estadoCita: 'confirmada', estadoPago: 'aprobado' })
-				.where(eq(citas.id, r.citaId)),
+				.where(and(eq(citas.id, r.citaId), ne(citas.estadoPago, 'aprobado')))
+				.returning({ id: citas.id }),
 			db
 				.update(franjas)
 				.set({ available: false, lockedUntil: null })
 				.where(eq(franjas.citaId, r.citaId))
 		]);
+		if (recienAprobada.length > 0) await avisarReserva(d1, r, platformEnv);
 	} else if (r.status === 'rejected' || r.status === 'cancelled') {
 		await liberarCita(d1, r.citaId);
 	}
+}
+
+/** Aviso por Telegram de una reserva pagada (no hace nada si Telegram no está configurado). */
+async function avisarReserva(d1: D1Database, r: ResultadoPago, platformEnv?: PlatformEnv) {
+	if (!readEnv('TELEGRAM_BOT_TOKEN', platformEnv) || !readEnv('TELEGRAM_CHAT_ID', platformEnv)) {
+		return; // sin configurar ni siquiera consultamos la DB
+	}
+	const db = drizzle(d1);
+	const [[cita], horas] = await db.batch([
+		db
+			.select({
+				nombre: sql<string>`coalesce(${citas.nombreContacto}, ${usuarios.nombre})`,
+				email: usuarios.email,
+				telefono: sql<string | null>`coalesce(${citas.telefonoContacto}, ${usuarios.telefono})`,
+				servicio: tiposCita.nombre,
+				notas: citas.notasCliente
+			})
+			.from(citas)
+			.innerJoin(usuarios, eq(citas.usuarioId, usuarios.id))
+			.innerJoin(tiposCita, eq(citas.tipoCitaId, tiposCita.id))
+			.where(eq(citas.id, r.citaId)),
+		db
+			.select({ date: franjas.date, start: franjas.startTime, end: franjas.endTime })
+			.from(franjas)
+			.where(eq(franjas.citaId, r.citaId))
+			.orderBy(asc(franjas.date), asc(franjas.startTime))
+	]);
+	if (!cita) return;
+
+	const e = escaparHtml;
+	const cuando = horas.length
+		? `${horas[0].date} · ${horas[0].start}–${horas[horas.length - 1].end}`
+		: 'sin franja asignada';
+	const metodo = r.referencia.startsWith('PAYPAL-') ? 'PayPal' : 'Mercado Pago';
+	const lineas = [
+		'🗓️ <b>Nueva reserva pagada</b>',
+		'',
+		`<b>${e(cita.servicio)}</b>`,
+		`📅 ${e(cuando)}`,
+		`👤 ${e(cita.nombre)}`,
+		`✉️ ${e(cita.email)}`,
+		cita.telefono ? `📞 ${e(cita.telefono)}` : null,
+		`💳 $${Math.round(r.monto).toLocaleString('es-CO')} COP · ${metodo}`,
+		cita.notas ? `📝 ${e(cita.notas)}` : null
+	];
+	await notificarTelegram(lineas.filter((l) => l !== null).join('\n'), platformEnv);
 }
 
 /** Libera las franjas bloqueadas de una cita que no se pagó. */
@@ -378,6 +441,29 @@ export async function precioDeCompra(d1: D1Database, compraId: string) {
 	return fila ?? null;
 }
 
+/** Precio del servicio de una cita (para validar el monto pagado). */
+export async function precioDeCita(d1: D1Database, citaId: string) {
+	const [fila] = await drizzle(d1)
+		.select({ precio: tiposCita.precio })
+		.from(citas)
+		.innerJoin(tiposCita, eq(citas.tipoCitaId, tiposCita.id))
+		.where(eq(citas.id, citaId));
+	return fila?.precio ?? null;
+}
+
+/** Un pago aprobado solo cuenta si es en COP y cubre el precio; si no, queda 'monto_invalido'. */
+function validarMontoMercadoPago(pago: PagoMercadoPago, precio: number): string {
+	if (pago.status !== 'approved') return pago.status;
+	if (pago.currency_id === 'COP' && pago.transaction_amount >= precio) return pago.status;
+	console.error('Monto de MP no coincide con el precio', {
+		pago: pago.id,
+		moneda: pago.currency_id,
+		monto: pago.transaction_amount,
+		precio
+	});
+	return 'monto_invalido';
+}
+
 // ───────────────────────── Mercado Pago: verificación ─────────────────────────
 
 type PagoMercadoPago = {
@@ -414,26 +500,26 @@ export async function procesarPagoMercadoPago(
 	const ref = parsearReferencia(pago.external_reference);
 
 	if (ref.tipo === 'cita') {
-		await registrarResultadoPago(d1, {
-			citaId: ref.citaId,
-			referencia: String(pago.id),
-			monto: pago.transaction_amount,
-			status: pago.status
-		});
-		return { ...ref, status: pago.status };
+		const precio = await precioDeCita(d1, ref.citaId);
+		if (precio === null) return null;
+		const status = validarMontoMercadoPago(pago, precio);
+
+		await registrarResultadoPago(
+			d1,
+			{
+				citaId: ref.citaId,
+				referencia: String(pago.id),
+				monto: pago.transaction_amount,
+				status
+			},
+			platformEnv
+		);
+		return { ...ref, status };
 	}
 
 	const compra = await precioDeCompra(d1, ref.compraId);
 	if (!compra) return null;
-
-	let status = pago.status;
-	if (
-		status === 'approved' &&
-		(pago.currency_id !== 'COP' || pago.transaction_amount < compra.precio)
-	) {
-		console.error('Monto de MP no coincide con el precio del taller', pago, compra);
-		status = 'monto_invalido';
-	}
+	const status = validarMontoMercadoPago(pago, compra.precio);
 
 	await registrarPagoTaller(d1, {
 		compraId: ref.compraId,

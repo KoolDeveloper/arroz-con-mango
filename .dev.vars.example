@@ -20,3 +20,20 @@ GOOGLE_CLIENT_SECRET=
 RESEND_API_KEY=
 # Remitente de un dominio verificado en Resend
 EMAIL_FROM=Alejo Mentor <no-reply@alejopina.com>
+
+# Aviso por Telegram de cada reserva pagada (opcional, gratis)
+# 1. En Telegram habla con @BotFather > /newbot y copia el token
+# 2. Envíale cualquier mensaje a tu bot y abre https://api.telegram.org/bot<TOKEN>/getUpdates
+#    para ver tu chat_id ("chat":{"id":...}). Si agregas el bot a un grupo, el id es negativo.
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+
+# Mercado Pago > Tus integraciones > Webhooks > "Clave secreta" (opcional pero recomendado):
+# con ella se descartan webhooks falsos sin gastar una llamada a la API de MP
+MP_WEBHOOK_SECRET=
+
+# Cloudflare Access (Zero Trust) — OBLIGATORIO en producción para que /dashboard responda.
+# Zero Trust > Access > Applications > (tu app del dashboard) > Overview:
+#   "Application Audience (AUD) Tag" y el dominio del equipo (xxxx.cloudflareaccess.com)
+CF_ACCESS_TEAM_DOMAIN=
+CF_ACCESS_AUD=

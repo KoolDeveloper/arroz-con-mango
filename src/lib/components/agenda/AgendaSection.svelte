@@ -2,7 +2,7 @@
 	import { fly } from 'svelte/transition';
 	import Icon from '@iconify/svelte';
 	import DownArrow from '@iconify-icons/arcticons/arc-launcher';
-	import type { FranjaDB } from '$lib/types/agenda';
+	import type { FranjaPublica } from '$lib/types/agenda';
 	import type { TipoCitaSelect } from '$lib/server/db/schema';
 	import { bloquesDisponibles, fechasConDisponibilidad, type Bloque } from '$lib/agenda/slots';
 	import { prefersReducedMotion } from '$lib/landing/motion';
@@ -19,7 +19,7 @@
 
 	type Props = {
 		tiposCita: TipoCitaSelect[];
-		franjas: FranjaDB[];
+		franjas: FranjaPublica[];
 		paypalHabilitado: boolean;
 		error?: string;
 	};

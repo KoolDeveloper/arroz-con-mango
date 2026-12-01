@@ -26,6 +26,14 @@ declare global {
 				// Correos transaccionales (Resend)
 				RESEND_API_KEY?: string;
 				EMAIL_FROM?: string;
+				// Aviso de reservas pagadas (Telegram Bot API)
+				TELEGRAM_BOT_TOKEN?: string;
+				TELEGRAM_CHAT_ID?: string;
+				// Firma de los webhooks de Mercado Pago
+				MP_WEBHOOK_SECRET?: string;
+				// Cloudflare Access: verificación del JWT en /dashboard
+				CF_ACCESS_TEAM_DOMAIN?: string;
+				CF_ACCESS_AUD?: string;
 			};
 		}
 	}

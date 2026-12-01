@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { talleres, usuarios, usuariosTalleres } from '$lib/server/db/schema';
 import { emailValido, normalizarEmail } from '$lib/server/auth';
+import { renderMarkdown } from '$lib/markdown';
 
 export const load = async ({ params, platform }) => {
 	const d1 = platform?.env?.therapist_db;
@@ -10,7 +11,17 @@ export const load = async ({ params, platform }) => {
 	if (params.id === 'nuevo') return { taller: null, accesos: [] };
 
 	const db = drizzle(d1);
-	const [taller] = await db.select().from(talleres).where(eq(talleres.id, params.id));
+	const [taller] = await db
+		.select({
+			id: talleres.id,
+			nombre: talleres.nombre,
+			precio: talleres.precio,
+			descripcion: talleres.descripcion,
+			contenido: talleres.contenido,
+			publicado: talleres.publicado
+		})
+		.from(talleres)
+		.where(eq(talleres.id, params.id));
 	if (!taller) error(404, 'Taller no encontrado');
 
 	const accesos = await db
@@ -48,7 +59,16 @@ export const actions = {
 			return fail(400, { error: 'El precio debe ser un número entero mayor a 0 (COP).' });
 		}
 
-		const datos = { nombre, precio, descripcion, contenido, publicado, actualizadoEn: new Date() };
+		// Se renderiza una sola vez aquí y no en cada visita de los compradores
+		const datos = {
+			nombre,
+			precio,
+			descripcion,
+			contenido,
+			contenidoHtml: renderMarkdown(contenido),
+			publicado,
+			actualizadoEn: new Date()
+		};
 
 		if (params.id === 'nuevo') {
 			const [nuevo] = await db.insert(talleres).values(datos).returning({ id: talleres.id });

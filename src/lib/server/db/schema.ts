@@ -46,6 +46,10 @@ export const citas = sqliteTable('citas', {
 	estadoPago: text('estado_pago').$type<EstadoPago>().notNull().default('pendiente'),
 
 	notasCliente: text('notas_cliente'),
+	// Datos de contacto que dejó quien reservó. Se guardan en la cita (no en el usuario)
+	// porque la reserva no exige login: así nadie puede cambiar los datos de otra cuenta.
+	nombreContacto: text('nombre_contacto'),
+	telefonoContacto: text('telefono_contacto'),
 	creadoEn: integer('creado_en', { mode: 'timestamp' })
 		.notNull()
 		.$defaultFn(() => new Date())
@@ -60,6 +64,9 @@ export const talleres = sqliteTable('talleres', {
 	precio: integer('precio').notNull(), // COP
 	descripcion: text('descripcion').notNull().default(''),
 	contenido: text('contenido').notNull().default(''),
+	// HTML ya renderizado al guardar: renderizar Markdown en cada visita cuesta ~10-20 ms de CPU
+	// en talleres largos (el plan gratuito da 10 ms). '' = pendiente de renderizar.
+	contenidoHtml: text('contenido_html').notNull().default(''),
 	publicado: integer('publicado', { mode: 'boolean' }).notNull().default(false),
 	creadoEn: integer('creado_en', { mode: 'timestamp' })
 		.notNull()

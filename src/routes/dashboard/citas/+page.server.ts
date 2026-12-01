@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/d1';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, sql } from 'drizzle-orm';
 import { citas, tiposCita, usuarios, franjas } from '$lib/server/db/schema';
 import { fail } from '@sveltejs/kit';
 import type { EstadoCita, EstadoPago } from '$lib/types/agenda';
@@ -19,7 +19,10 @@ export const load = async ({ platform }) => {
 				estadoPago: citas.estadoPago,
 				notasCliente: citas.notasCliente,
 				creadoEn: citas.creadoEn,
-				pacienteNombre: usuarios.nombre,
+				pacienteNombre: sql<string>`coalesce(${citas.nombreContacto}, ${usuarios.nombre})`,
+				pacienteTelefono: sql<
+					string | null
+				>`coalesce(${citas.telefonoContacto}, ${usuarios.telefono})`,
 				pacienteEmail: usuarios.email,
 				tipoNombre: tiposCita.nombre
 			})

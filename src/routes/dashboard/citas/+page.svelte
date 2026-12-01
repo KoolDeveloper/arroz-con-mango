@@ -182,6 +182,9 @@
 							{#if c.pacienteEmail}
 								<p class="text-xs text-white/50">{c.pacienteEmail}</p>
 							{/if}
+							{#if c.pacienteTelefono}
+								<p class="text-xs text-white/50">{c.pacienteTelefono}</p>
+							{/if}
 						</td>
 						<td class="p-3">{c.tipoNombre ?? c.tipoCitaId}</td>
 

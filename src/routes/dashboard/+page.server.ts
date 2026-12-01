@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/d1';
-import { eq, desc } from 'drizzle-orm';
+import { count, desc, eq, inArray, sum } from 'drizzle-orm';
 import { citas, franjas, usuarios, pagos } from '$lib/server/db/schema';
 
 export const load = async ({ platform }) => {
@@ -8,24 +8,45 @@ export const load = async ({ platform }) => {
 
 	const db = drizzle(d1);
 
-	const [todasLasCitas, franjasDisponibles, totalPacientes, pagosRecientes] = await Promise.all([
-		db.select().from(citas).orderBy(desc(citas.creadoEn)).limit(5),
-		db.select().from(franjas).where(eq(franjas.available, true)),
-		db.select().from(usuarios),
-		db.select().from(pagos).limit(10)
-	]);
-
-	const ingresosTotales = pagosRecientes
-		.filter((p) => p.status === 'aprobado' || p.status === 'approved')
-		.reduce((acumulado, pago) => acumulado + pago.amount, 0);
+	// Un solo viaje a D1: los totales se calculan en SQL en vez de traer todas las filas
+	const [citasRecientes, [franjasLibres], [pacientes], [ingresos], pagosRecientes] = await db.batch(
+		[
+			db
+				.select({
+					id: citas.id,
+					usuarioId: citas.usuarioId,
+					estadoCita: citas.estadoCita,
+					estadoPago: citas.estadoPago
+				})
+				.from(citas)
+				.orderBy(desc(citas.creadoEn))
+				.limit(5),
+			db.select({ n: count() }).from(franjas).where(eq(franjas.available, true)),
+			db.select({ n: count() }).from(usuarios),
+			db
+				.select({ total: sum(pagos.amount) })
+				.from(pagos)
+				.where(inArray(pagos.status, ['approved', 'aprobado'])),
+			db
+				.select({
+					id: pagos.id,
+					mercadoPagoId: pagos.mercadoPagoId,
+					amount: pagos.amount,
+					status: pagos.status
+				})
+				.from(pagos)
+				.orderBy(desc(pagos.creadoEn))
+				.limit(10)
+		]
+	);
 
 	return {
 		metricas: {
-			citasRecientes: todasLasCitas,
-			totalFranjasLibres: franjasDisponibles.length,
-			totalPacientes: totalPacientes.length,
+			citasRecientes,
+			totalFranjasLibres: franjasLibres.n,
+			totalPacientes: pacientes.n,
 			pagosRecientes,
-			ingresosTotales
+			ingresosTotales: Number(ingresos.total ?? 0)
 		}
 	};
 };

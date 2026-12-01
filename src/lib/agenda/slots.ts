@@ -1,4 +1,4 @@
-import type { FranjaDB } from '$lib/types/agenda';
+import type { FranjaPublica } from '$lib/types/agenda';
 
 /** Un bloque reservable: una o varias franjas consecutivas. */
 export type Bloque = {
@@ -8,13 +8,17 @@ export type Bloque = {
 };
 
 /** Días (YYYY-MM-DD) que tienen al menos una franja disponible, ordenados. */
-export function fechasConDisponibilidad(franjas: FranjaDB[]): string[] {
+export function fechasConDisponibilidad(franjas: FranjaPublica[]): string[] {
 	const fechas = franjas.filter((f) => f.available).map((f) => f.date);
 	return [...new Set(fechas)].sort();
 }
 
 /** Bloques de `duracion` franjas consecutivas y disponibles para una fecha. */
-export function bloquesDisponibles(franjas: FranjaDB[], fecha: string, duracion: number): Bloque[] {
+export function bloquesDisponibles(
+	franjas: FranjaPublica[],
+	fecha: string,
+	duracion: number
+): Bloque[] {
 	if (!fecha) return [];
 	const delDia = franjas.filter((f) => f.date === fecha);
 	const resultado: Bloque[] = [];

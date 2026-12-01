@@ -19,17 +19,42 @@ async function compraDe(
 	tallerId: string
 ) {
 	const [compra] = await drizzle(d1)
-		.select()
+		.select({ estado: usuariosTalleres.estado })
 		.from(usuariosTalleres)
 		.where(and(eq(usuariosTalleres.usuarioId, usuarioId), eq(usuariosTalleres.tallerId, tallerId)));
 	return compra ?? null;
+}
+
+/** HTML del taller ya renderizado; si aún no existe (talleres viejos) se renderiza una sola vez. */
+async function contenidoHtmlDe(d1: App.Platform['env']['therapist_db'], tallerId: string) {
+	const db = drizzle(d1);
+	const [fila] = await db
+		.select({ html: talleres.contenidoHtml, md: talleres.contenido })
+		.from(talleres)
+		.where(eq(talleres.id, tallerId));
+	if (!fila) return '';
+	if (fila.html || !fila.md) return fila.html;
+
+	const html = renderMarkdown(fila.md);
+	await db.update(talleres).set({ contenidoHtml: html }).where(eq(talleres.id, tallerId));
+	return html;
 }
 
 export const load = async ({ params, platform, locals, url }) => {
 	const d1 = platform?.env?.therapist_db;
 	if (!d1) error(500, 'Base de datos no conectada');
 
-	const [taller] = await drizzle(d1).select().from(talleres).where(eq(talleres.id, params.id));
+	// Sin el contenido: a quien no lo compró no le leemos (ni enviamos) el texto completo
+	const [taller] = await drizzle(d1)
+		.select({
+			id: talleres.id,
+			nombre: talleres.nombre,
+			precio: talleres.precio,
+			descripcion: talleres.descripcion,
+			publicado: talleres.publicado
+		})
+		.from(talleres)
+		.where(eq(talleres.id, params.id));
 	const compra = taller && locals.usuario ? await compraDe(d1, locals.usuario.id, taller.id) : null;
 	const comprado = compra?.estado === 'aprobado';
 
@@ -46,7 +71,7 @@ export const load = async ({ params, platform, locals, url }) => {
 		},
 		comprado,
 		// El contenido solo sale del servidor si el usuario tiene acceso
-		contenidoHtml: comprado ? renderMarkdown(taller.contenido) : null,
+		contenidoHtml: comprado ? await contenidoHtmlDe(d1, taller.id) : null,
 		paypalHabilitado: paypalDisponible(platform?.env),
 		resultadoCompra: url.searchParams.get('compra')
 	};
@@ -62,7 +87,7 @@ export const actions = {
 		const db = drizzle(d1);
 
 		const [taller] = await db
-			.select()
+			.select({ id: talleres.id, nombre: talleres.nombre, precio: talleres.precio })
 			.from(talleres)
 			.where(and(eq(talleres.id, params.id), eq(talleres.publicado, true)));
 		if (!taller) return fail(404, { error: 'Este taller no está disponible.' });
