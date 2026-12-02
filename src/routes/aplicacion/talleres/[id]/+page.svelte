@@ -50,11 +50,30 @@
 		<div class="mt-6"><Alert tone={aviso.tone} message={aviso.texto} /></div>
 	{/if}
 
-	{#if data.comprado && data.contenidoHtml !== null}
-		<article class="prose prose-lg mt-8 max-w-none prose-invert select-text prose-a:text-accent">
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -- HTML generado por renderMarkdown (HTML crudo escapado, URLs filtradas) -->
-			{@html data.contenidoHtml}
-		</article>
+	{#if data.comprado && data.pasos}
+		{#if data.taller.descripcion}
+			<p class="mt-4 text-lg whitespace-pre-line text-white/70">{data.taller.descripcion}</p>
+		{/if}
+
+		<h2 class="mt-10 font-title text-3xl text-accent">Contenido</h2>
+		<ol class="mt-4 grid gap-3">
+			{#each data.pasos as paso, i (paso.id)}
+				<li>
+					<a
+						href={resolve('/aplicacion/talleres/[id]/[paso]', {
+							id: data.taller.id,
+							paso: String(i + 1)
+						})}
+						class="glass-card flex items-center gap-4 transition hover:border-accent"
+					>
+						<span class="font-title text-3xl text-accent">{i + 1}</span>
+						<span class="text-lg">{paso.titulo}</span>
+					</a>
+				</li>
+			{:else}
+				<li class="text-white/60">El contenido de este taller estará disponible pronto.</li>
+			{/each}
+		</ol>
 	{:else}
 		<p class="mt-4 text-lg whitespace-pre-line text-white/70">{data.taller.descripcion}</p>
 

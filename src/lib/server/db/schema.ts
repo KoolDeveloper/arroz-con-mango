@@ -55,7 +55,7 @@ export const citas = sqliteTable('citas', {
 		.$defaultFn(() => new Date())
 });
 
-// 4. TALLERES: contenido en Markdown (un enlace de YouTube en su propia línea se vuelve iframe)
+// 4. TALLERES: datos de venta. El contenido vive en `taller_pasos` (un paso = una página).
 export const talleres = sqliteTable('talleres', {
 	id: text('id')
 		.primaryKey()
@@ -63,10 +63,6 @@ export const talleres = sqliteTable('talleres', {
 	nombre: text('nombre').notNull(),
 	precio: integer('precio').notNull(), // COP
 	descripcion: text('descripcion').notNull().default(''),
-	contenido: text('contenido').notNull().default(''),
-	// HTML ya renderizado al guardar: renderizar Markdown en cada visita cuesta ~10-20 ms de CPU
-	// en talleres largos (el plan gratuito da 10 ms). '' = pendiente de renderizar.
-	contenidoHtml: text('contenido_html').notNull().default(''),
 	publicado: integer('publicado', { mode: 'boolean' }).notNull().default(false),
 	creadoEn: integer('creado_en', { mode: 'timestamp' })
 		.notNull()
@@ -75,6 +71,29 @@ export const talleres = sqliteTable('talleres', {
 		.notNull()
 		.$defaultFn(() => new Date())
 });
+
+// 4b. TALLER_PASOS: contenido en Markdown (un enlace de YouTube en su propia línea se vuelve iframe).
+// Se divide en pasos para no superar los 10 ms de CPU del plan gratuito al renderizar.
+// El HTML se renderiza al guardar y no en cada visita. '' = pendiente de renderizar.
+export const tallerPasos = sqliteTable(
+	'taller_pasos',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		tallerId: text('taller_id')
+			.notNull()
+			.references(() => talleres.id, { onDelete: 'cascade' }),
+		orden: integer('orden').notNull(), // solo ordena; la posición visible es el índice en la lista
+		titulo: text('titulo').notNull(),
+		contenido: text('contenido').notNull().default(''),
+		contenidoHtml: text('contenido_html').notNull().default(''),
+		actualizadoEn: integer('actualizado_en', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [index('taller_pasos_taller_orden_idx').on(t.tallerId, t.orden)]
+);
 
 // 5. USUARIOS_TALLERES ("ownedTalleres"): una fila por usuario + taller.
 // estado 'aprobado' = el usuario tiene acceso. Su id viaja como referencia externa del pago.

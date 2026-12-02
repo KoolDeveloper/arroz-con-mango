@@ -1,8 +1,8 @@
 import { drizzle } from 'drizzle-orm/d1';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { talleres, usuariosTalleres } from '$lib/server/db/schema';
-import { renderMarkdown } from '$lib/markdown';
+import { tallerPasos, talleres, usuariosTalleres } from '$lib/server/db/schema';
+import { compraDe } from '$lib/server/talleres';
 import {
 	crearOrdenPayPal,
 	crearPreferenciaMercadoPago,
@@ -13,38 +13,10 @@ import {
 	type MetodoPago
 } from '$lib/server/payments';
 
-async function compraDe(
-	d1: App.Platform['env']['therapist_db'],
-	usuarioId: string,
-	tallerId: string
-) {
-	const [compra] = await drizzle(d1)
-		.select({ estado: usuariosTalleres.estado })
-		.from(usuariosTalleres)
-		.where(and(eq(usuariosTalleres.usuarioId, usuarioId), eq(usuariosTalleres.tallerId, tallerId)));
-	return compra ?? null;
-}
-
-/** HTML del taller ya renderizado; si aún no existe (talleres viejos) se renderiza una sola vez. */
-async function contenidoHtmlDe(d1: App.Platform['env']['therapist_db'], tallerId: string) {
-	const db = drizzle(d1);
-	const [fila] = await db
-		.select({ html: talleres.contenidoHtml, md: talleres.contenido })
-		.from(talleres)
-		.where(eq(talleres.id, tallerId));
-	if (!fila) return '';
-	if (fila.html || !fila.md) return fila.html;
-
-	const html = renderMarkdown(fila.md);
-	await db.update(talleres).set({ contenidoHtml: html }).where(eq(talleres.id, tallerId));
-	return html;
-}
-
 export const load = async ({ params, platform, locals, url }) => {
 	const d1 = platform?.env?.therapist_db;
 	if (!d1) error(500, 'Base de datos no conectada');
 
-	// Sin el contenido: a quien no lo compró no le leemos (ni enviamos) el texto completo
 	const [taller] = await drizzle(d1)
 		.select({
 			id: talleres.id,
@@ -56,7 +28,9 @@ export const load = async ({ params, platform, locals, url }) => {
 		.from(talleres)
 		.where(eq(talleres.id, params.id));
 	const compra = taller && locals.usuario ? await compraDe(d1, locals.usuario.id, taller.id) : null;
-	const comprado = compra?.estado === 'aprobado';
+	// Precio 0 + publicado = gratis y público: sin login ni compra
+	const gratis = !!taller && taller.precio === 0 && taller.publicado;
+	const comprado = gratis || compra?.estado === 'aprobado';
 
 	// Un taller despublicado sigue visible para quien ya lo compró
 	if (!taller || (!taller.publicado && !comprado)) error(404, 'Taller no encontrado');
@@ -70,8 +44,14 @@ export const load = async ({ params, platform, locals, url }) => {
 			descripcion: taller.descripcion
 		},
 		comprado,
-		// El contenido solo sale del servidor si el usuario tiene acceso
-		contenidoHtml: comprado ? await contenidoHtmlDe(d1, taller.id) : null,
+		// El índice (solo títulos) sale del servidor únicamente si el usuario tiene acceso
+		pasos: comprado
+			? await drizzle(d1)
+					.select({ id: tallerPasos.id, titulo: tallerPasos.titulo })
+					.from(tallerPasos)
+					.where(eq(tallerPasos.tallerId, taller.id))
+					.orderBy(asc(tallerPasos.orden), asc(tallerPasos.id))
+			: null,
 		paypalHabilitado: paypalDisponible(platform?.env),
 		resultadoCompra: url.searchParams.get('compra')
 	};
@@ -91,6 +71,8 @@ export const actions = {
 			.from(talleres)
 			.where(and(eq(talleres.id, params.id), eq(talleres.publicado, true)));
 		if (!taller) return fail(404, { error: 'Este taller no está disponible.' });
+		if (taller.precio === 0)
+			return fail(400, { error: 'Este taller es gratis: no requiere compra.' });
 
 		const metodoPago: MetodoPago =
 			(await request.formData()).get('metodoPago')?.toString() === 'paypal'

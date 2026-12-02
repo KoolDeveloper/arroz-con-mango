@@ -2,8 +2,9 @@
 	import { tick } from 'svelte';
 	import { parsearYoutube, renderMarkdown } from '$lib/markdown';
 
-	type Props = { name: string; value: string; oninput?: () => void };
-	let { name, value = $bindable(), oninput }: Props = $props();
+	type Props = { name: string; value: string; oninput?: () => void; max?: number };
+	let { name, value = $bindable(), oninput, max }: Props = $props();
+	const excedido = $derived(max !== undefined && value.length > max);
 
 	let textarea = $state<HTMLTextAreaElement>();
 	let vista = $state<'dividida' | 'editor' | 'vista'>('dividida');
@@ -208,4 +209,16 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if max !== undefined}
+		<p
+			class="border-t border-white/10 px-4 py-2 text-right text-xs {excedido
+				? 'font-semibold text-red-300'
+				: 'text-white/50'}"
+		>
+			{value.length.toLocaleString('es-CO')} / {max.toLocaleString('es-CO')} caracteres{excedido
+				? ': divídelo en otro paso'
+				: ''}
+		</p>
+	{/if}
 </div>

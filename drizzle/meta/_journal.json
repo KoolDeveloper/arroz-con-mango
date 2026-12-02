@@ -36,6 +36,13 @@
       "when": 1795889463017,
       "tag": "0004_cache_html_contacto_cita",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796183176401,
+      "tag": "0005_taller_pasos",
+      "breakpoints": true
     }
   ]
 }

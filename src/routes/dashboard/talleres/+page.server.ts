@@ -32,10 +32,23 @@ export const actions = {
 		const form = await request.formData();
 		const id = form.get('id')?.toString();
 		if (!id) return fail(400, { error: 'ID requerido' });
-		await drizzle(d1)
-			.update(talleres)
-			.set({ publicado: form.get('publicado') === 'true' })
-			.where(eq(talleres.id, id));
+		const publicar = form.get('publicado') === 'true';
+		const db = drizzle(d1);
+
+		// Publicar un taller gratis lo abre al mundo: eso se confirma desde su página de edición
+		if (publicar) {
+			const [t] = await db
+				.select({ precio: talleres.precio })
+				.from(talleres)
+				.where(eq(talleres.id, id));
+			if (t?.precio === 0) {
+				return fail(400, {
+					error:
+						'Este taller es gratis: para publicarlo (público, sin login) ábrelo y confírmalo al guardar.'
+				});
+			}
+		}
+		await db.update(talleres).set({ publicado: publicar }).where(eq(talleres.id, id));
 		return { success: true };
 	},
 
