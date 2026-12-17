@@ -79,7 +79,7 @@
 
 		<div class="glass-card mt-10">
 			<p class="kicker">Acceso completo</p>
-			<p class="mt-1 font-title text-5xl text-accent">{formatearPrecio(data.taller.precio)}</p>
+			<p class="mt-1 font-title text-5xl text-accent">{formatearPrecio(data.taller.precio)} COP</p>
 
 			{#if form?.error}
 				<div class="mt-4"><Alert message={form.error} /></div>

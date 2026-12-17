@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { appState } from '$lib/stores/appState.svelte';
 	import { setupLandingAnimations } from '$lib/landing/animations';
 	import { SectionNavigator } from '$lib/landing/sectionNavigator.svelte';
@@ -10,6 +11,7 @@
 	import CardsSection from '$lib/components/landing/CardsSection.svelte';
 	import TalleresSection from '$lib/components/landing/TalleresSection.svelte';
 	import AgendaSection from '$lib/components/agenda/AgendaSection.svelte';
+	import MentoriaWarning from '$lib/components/agenda/MentoriaWarning.svelte';
 
 	let { data, form } = $props();
 
@@ -20,6 +22,36 @@
 	let curtain: TransitionCurtain;
 	const nav = new SectionNavigator((dir, onMidpoint) => curtain.play(dir, onMidpoint));
 
+	let avisoAbierto = $state(false);
+	let overflowAntes = '';
+
+	function abrirAviso() {
+		if (avisoAbierto) return;
+		avisoAbierto = true;
+
+		if (mainEl) {
+			overflowAntes = mainEl.style.overflow;
+			mainEl.style.overflow = 'hidden';
+		}
+	}
+
+	async function continuarAviso() {
+		avisoAbierto = false;
+		if (mainEl) mainEl.style.overflow = overflowAntes;
+
+		// Sin scroll: el usuario sigue en su posicion y ve el contenido de la pagina
+		await tick();
+		mainEl?.focus({ preventScroll: true });
+	}
+
+	// Una sola vez al cargar, cuando ya desaparecio el loader
+	$effect(() => {
+		if (appState.isInitialLoading) return;
+
+		const timer = setTimeout(() => abrirAviso(), 700);
+		return () => clearTimeout(timer);
+	});
+
 	$effect(() => nav.observe(mainEl));
 	$effect(() => {
 		if (!appState.isInitialLoading) return setupLandingAnimations(mainEl);
@@ -28,7 +60,9 @@
 
 <main
 	bind:this={mainEl}
-	class="h-dvh snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-none"
+	inert={avisoAbierto}
+	class="h-dvh snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-none outline-none"
+	tabindex="-1"
 >
 	<TransitionCurtain bind:this={curtain} />
 	{#if nav.current < SECCION.agenda}<ScrollHint />{/if}
@@ -50,3 +84,8 @@
 		error={form?.error}
 	/>
 </main>
+
+{#if avisoAbierto}
+	<!-- Aviso único al cargar la pagina, una vez por carga -->
+	<MentoriaWarning oncontinuar={continuarAviso} />
+{/if}

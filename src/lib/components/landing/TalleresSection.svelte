@@ -66,7 +66,7 @@
 							>
 							<h3 class="mt-2 text-2xl leading-tight md:text-3xl">{t.nombre}</h3>
 							<p class="line-clamp-2 flex-1 text-sm text-white/60">{t.descripcion}</p>
-							<span class="mt-2 font-semibold text-accent">{formatearPrecio(t.precio)}</span>
+							<span class="mt-2 font-semibold text-accent">{formatearPrecio(t.precio)} COP</span>
 						</a>
 					</div>
 				{/each}

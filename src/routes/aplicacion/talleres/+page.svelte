@@ -32,7 +32,7 @@
 				{#if t.comprado}
 					<span class="badge badge-ok w-fit">Ya es tuyo · Ver contenido</span>
 				{:else}
-					<span class="font-semibold text-accent">{formatearPrecio(t.precio)}</span>
+					<span class="font-semibold text-accent">{formatearPrecio(t.precio)} COP</span>
 				{/if}
 			</a>
 		{:else}
