@@ -5,9 +5,10 @@
 
 	type Props = {
 		oncontinuar: () => void;
+		onfondoReanudar?: () => void;
 	};
 
-	let { oncontinuar }: Props = $props();
+	let { oncontinuar, onfondoReanudar }: Props = $props();
 
 	let velo: HTMLDivElement;
 	let puertaIzq: HTMLDivElement;
@@ -83,6 +84,7 @@
 		saliendo = true;
 
 		if (reducido) {
+			onfondoReanudar?.();
 			oncontinuar();
 			return;
 		}
@@ -106,7 +108,8 @@
 				0
 			)
 			.to(panel, { autoAlpha: 0, y: -18, duration: 0.5, ease: 'power2.in' }, 0.15)
-			.to(velo, { autoAlpha: 0, duration: 0.6, ease: 'power2.in' }, 0.25);
+			.to(velo, { autoAlpha: 0, duration: 0.6, ease: 'power2.in' }, 0.25)
+			.call(() => onfondoReanudar?.(), [], 0.85);
 	}
 </script>
 
@@ -118,8 +121,9 @@
 	tabindex="-1"
 	onkeydown={manejarTeclado}
 >
-	<!-- Velo y puertas: las puertas cubren la pantalla y se abren hacia los lados -->
-	<div bind:this={velo} class="absolute inset-0 bg-black/75 backdrop-blur-[2px]"></div>
+	<!-- Velo y puertas: las puertas cubren la pantalla y se abren hacia los lados.
+	     Sin backdrop-filter (caro en móvil); el velo más opaco compensa. -->
+	<div bind:this={velo} class="absolute inset-0 bg-black/80"></div>
 
 	<div
 		bind:this={puertaIzq}

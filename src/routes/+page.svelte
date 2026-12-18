@@ -23,11 +23,13 @@
 	const nav = new SectionNavigator((dir, onMidpoint) => curtain.play(dir, onMidpoint));
 
 	let avisoAbierto = $state(false);
+	let fondoPausado = $state(false);
 	let overflowAntes = '';
 
 	function abrirAviso() {
 		if (avisoAbierto) return;
 		avisoAbierto = true;
+		fondoPausado = true;
 
 		if (mainEl) {
 			overflowAntes = mainEl.style.overflow;
@@ -37,6 +39,7 @@
 
 	async function continuarAviso() {
 		avisoAbierto = false;
+		fondoPausado = false;
 		if (mainEl) mainEl.style.overflow = overflowAntes;
 
 		// Sin scroll: el usuario sigue en su posicion y ve el contenido de la pagina
@@ -70,6 +73,7 @@
 	<HeroSection
 		active={nav.current === SECCION.hero}
 		ready={!appState.isInitialLoading}
+		{fondoPausado}
 		onReservar={() => nav.goTo(SECCION.agenda)}
 		onHistoria={() => nav.goTo(SECCION.perfil)}
 	/>
@@ -87,5 +91,5 @@
 
 {#if avisoAbierto}
 	<!-- Aviso único al cargar la pagina, una vez por carga -->
-	<MentoriaWarning oncontinuar={continuarAviso} />
+	<MentoriaWarning oncontinuar={continuarAviso} onfondoReanudar={() => (fondoPausado = false)} />
 {/if}

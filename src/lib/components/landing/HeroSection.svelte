@@ -7,16 +7,31 @@
 		active: boolean;
 		/** false mientras el loader cubre la página: no animamos nada por debajo. */
 		ready?: boolean;
+		/** Pausa el fondo del hero mientras el aviso de mentoria está abierto. */
+		fondoPausado?: boolean;
 		onReservar: () => void;
 		onHistoria: () => void;
 		/** Foto opcional que se funde con el amanecer (ej. "/hero.webp"). */
 		foto?: string;
 	};
-	let { active, ready = true, onReservar, onHistoria, foto }: Props = $props();
+	let {
+		active,
+		ready = true,
+		fondoPausado = false,
+		onReservar,
+		onHistoria,
+		foto
+	}: Props = $props();
 </script>
 
 <section class="relative min-h-dvh snap-start snap-always">
-	<SunriseBackground data-intro="image" rise={false} {foto} paused={!ready} class="opacity-0" />
+	<SunriseBackground
+		data-intro="image"
+		rise={false}
+		{foto}
+		paused={!ready || fondoPausado}
+		class="opacity-0"
+	/>
 	<SectionLogo intro />
 
 	<!-- Columna de contenido: el texto y los botones fluyen, nunca se superponen -->
